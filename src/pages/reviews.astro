@@ -1,0 +1,364 @@
+---
+import { sanityClient } from "sanity:client";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+// 1. Fetch all published reviews from Sanity
+const reviews = await sanityClient.fetch(`*[_type == "review"] | order(_createdAt desc) {
+  _id,
+  title,
+  "slug": slug.current,
+  category,
+  cuisine,
+  rating,
+  summary,
+  "imageUrl": mainImage.asset->url,
+  location,
+  releaseYear,
+  websiteUrl,
+  primarySite,
+  sites
+}`);
+
+// 2. Helper that automatically adds https:// if you left it off in Sanity
+function formatUrl(url) {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+---
+
+<!-- !doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reviews</title>
+  </head>
+  <body -->
+  <BaseLayout title="Reviews">
+    <main class="container">
+      <h1>Reviews</h1>
+
+      <div class="filters" role="group" aria-label="Filter reviews by category">
+  <button class="filter-btn active" data-filter="all">All</button>
+  <button class="filter-btn" data-filter="restaurant">Restaurants</button>
+  <button class="filter-btn" data-filter="movie">Movies</button>
+  <button class="filter-btn" data-filter="tv">TV Shows</button>
+</div>
+
+<div class="sub-filters" id="cuisine-filters" style="display: none;" role="group" aria-label="Filter restaurants by cuisine">
+  <button class="sub-filter-btn active" data-cuisine="all">All Cuisines</button>
+  <button class="sub-filter-btn" data-cuisine="american">American</button>
+  <button class="sub-filter-btn" data-cuisine="asian">Asian</button>
+</div>
+
+      {reviews.length === 0 ? (
+        <p>No published reviews found yet. Make sure you clicked <strong>Publish</strong> in Sanity Studio!</p>
+      ) : (
+        <div class="reviews-grid">
+          {reviews.map((review) => {
+            const safeLink = formatUrl(review.websiteUrl);
+
+            return (
+              // <article class="card">
+              // <article class="card" data-category={review.category}>
+              <article class="card" data-category={review.category} data-cuisine={review.cuisine || ""}>
+                {review.imageUrl && (
+                  <img src={review.imageUrl} alt={review.title} class="card-img" />
+                )}
+
+                <div class="card-content">
+                 
+                  <div class="badges">
+  <span class="badge">{review.category}</span>
+  {review.category === "restaurant" && review.cuisine && (
+    <span class="badge cuisine-badge">{review.cuisine}</span>
+  )}
+</div>
+                 {/* <h2>{review.title}</h2> */}
+                 <h2>
+  {review.slug ? (
+    <a href={`/reviews/${review.slug}`} class="title-link">
+      {review.title}
+    </a>
+  ) : (
+    review.title
+  )}
+</h2>
+
+                  {review.rating && (
+                    <p class="rating">Rating: <strong>{review.rating} / 5</strong></p>
+                  )}
+
+                  {review.summary && <p>{review.summary}</p>}
+
+                  {/* Shows ONLY for Restaurants */}
+                  {review.category === "restaurant" && review.location && (
+                    <div class="meta-box">
+                      <h3>Location &amp; Contact</h3>
+                      {review.location.neighborhood && (
+                        <p><strong>Neighborhood:</strong> {review.location.neighborhood}</p>
+                      )}
+                      {(review.location.street || review.location.city) && (
+                        <p>
+                          <strong>Address:</strong>{" "}
+                          {[
+                            review.location.street,
+                            review.location.city,
+                            review.location.state,
+                            review.location.zip,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      )}
+                      {review.location.phone && (
+                        <p><strong>Phone:</strong> {review.location.phone}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Shows ONLY for Movies, TV Shows, or Music */}
+                  {review.category !== "restaurant" && review.releaseYear && (
+                    <p><strong>Release Year:</strong> {review.releaseYear}</p>
+                  )}
+
+                  {/* Automatic https:// Website Link */}
+                  {safeLink && (
+                    <a
+                      href={safeLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="website-link"
+                    >
+                      Visit Website &rarr;
+                    </a>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </main>
+
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #f9fafb;
+        color: #1f2937;
+        margin: 0;
+        padding: 2rem 1rem;
+      }
+      .container {
+        max-width: 800px;
+        margin: 0 auto;
+      }
+      .reviews-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .card-img {
+        width: 100%;
+        max-height: 300px;
+        object-fit: cover;
+        display: block;
+      }
+      .card-content {
+        padding: 1.5rem;
+      }
+      .badge {
+        display: inline-block;
+        background: #111827;
+        color: #ffffff;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+      }
+
+      .badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.cuisine-badge {
+  background: #e5e7eb;
+  color: #1f2937;
+}
+
+      h2 {
+        margin: 0.75rem 0 0.5rem;
+      }
+      .meta-box {
+        background: #f3f4f6;
+        padding: 1rem;
+        border-radius: 8px;
+        margin: 1rem 0;
+      }
+      .meta-box h3 {
+        margin: 0 0 0.5rem;
+        font-size: 0.95rem;
+      }
+      .meta-box p {
+        margin: 0.25rem 0;
+        font-size: 0.95rem;
+      }
+      .website-link {
+        display: inline-block;
+        margin-top: 0.75rem;
+        color: #2563eb;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .website-link:hover {
+        text-decoration: underline;
+      }
+
+      .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+.filter-btn {
+  padding: 0.45rem 1rem;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.filter-btn.active {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+}
+
+
+.sub-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: -0.75rem 0 1.5rem;
+}
+.sub-filter-btn {
+  padding: 0.3rem 0.85rem;
+  border: 1px solid #d1d5db;
+  background: #f3f4f6;
+  color: #374151;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.sub-filter-btn.active {
+  background: #374151;
+  color: #ffffff;
+  border-color: #374151;
+}
+
+
+.title-link {
+  color: #111827;
+  text-decoration: none;
+}
+.title-link:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+    </style>
+
+  <!-- script>
+  const buttons = document.querySelectorAll(".filter-btn");
+  const cards = document.querySelectorAll(".card");
+
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const filter = btn.getAttribute("data-filter");
+
+      // Move the "active" highlight to the clicked button
+      buttons.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      // Show matching cards, hide the rest
+      cards.forEach((card) => {
+        const category = card.getAttribute("data-category");
+        if (filter === "all" || category === filter) {
+          card.style.display = "block";
+        } else {
+          card.style.display = "none";
+        }
+      });
+    });
+  });
+</script -->
+
+<script>
+  const buttons = document.querySelectorAll(".filter-btn");
+  const cuisineBar = document.getElementById("cuisine-filters");
+  const cuisineBtns = document.querySelectorAll(".sub-filter-btn");
+  const cards = document.querySelectorAll(".card");
+
+  let activeCategory = "all";
+  let activeCuisine = "all";
+
+  function applyFilters() {
+    cards.forEach((card) => {
+      const cat = card.getAttribute("data-category");
+      const cui = card.getAttribute("data-cuisine");
+
+      const matchesCat = activeCategory === "all" || cat === activeCategory;
+      const matchesCui =
+        activeCategory !== "restaurant" ||
+        activeCuisine === "all" ||
+        cui === activeCuisine;
+
+      card.style.display = matchesCat && matchesCui ? "block" : "none";
+    });
+  }
+
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeCategory = btn.getAttribute("data-filter") || "all";
+      buttons.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      // Show cuisine pills only when Restaurants is selected
+      if (cuisineBar) {
+        cuisineBar.style.display = activeCategory === "restaurant" ? "flex" : "none";
+      }
+      activeCuisine = "all";
+      cuisineBtns.forEach((b) => b.classList.remove("active"));
+      cuisineBtns[0]?.classList.add("active");
+
+      applyFilters();
+    });
+  });
+
+  cuisineBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeCuisine = btn.getAttribute("data-cuisine") || "all";
+      cuisineBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      applyFilters();
+    });
+  });
+</script>
+
+  <!-- /body>
+</html -->
+</BaseLayout>

@@ -1,0 +1,69 @@
+---
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const currentPath = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <a href="/" class="brand">FNC</a>
+      <nav aria-label="Primary">
+        <a href="/reviews" aria-current={currentPath.startsWith("/reviews") ? "page" : undefined}>
+          Reviews
+        </a>
+      </nav>
+    </header>
+
+    <main class="page-content">
+      <slot />
+    </main>
+
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #f9fafb;
+        color: #1f2937;
+        margin: 0;
+        padding: 0 1rem 2rem;
+      }
+      .site-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        max-width: 960px;
+        margin: 0 auto 2rem;
+        padding: 1rem 0;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      .brand {
+        font-weight: 700;
+        color: #111827;
+        text-decoration: none;
+        letter-spacing: 0.04em;
+      }
+      .site-header nav a {
+        color: #2563eb;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .site-header nav a[aria-current="page"],
+      .site-header nav a:hover {
+        text-decoration: underline;
+      }
+      .page-content {
+        max-width: 960px;
+        margin: 0 auto;
+      }
+    </style>
+  </body>
+</html>

@@ -1,0 +1,305 @@
+---
+import { sanityClient } from "sanity:client";
+// import { PortableText } from "astro-portabletext";
+
+// 1. Tell Astro which URLs to build from your Sanity slugs
+export async function getStaticPaths() {
+  const reviews = await sanityClient.fetch(`*[_type == "review" && defined(slug.current)] {
+    _id,
+    title,
+    "slug": slug.current,
+    category,
+    cuisine,
+    rating,
+    summary,
+    body,
+    "imageUrl": mainImage.asset->url,
+    location,
+    releaseYear,
+    websiteUrl
+  }`);
+
+  return reviews.map((review) => ({
+    params: { slug: review.slug },
+    props: { review },
+  }));
+}
+
+// 2. Grab the single review for this specific page
+const { review } = Astro.props;
+
+// 3. Helper to add https:// if you left it off in Sanity
+function formatUrl(url) {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+const safeLink = formatUrl(review.websiteUrl);
+
+// 4. Zero-Dependency Portable Text Renderer (for Sanity Portable Text)
+function renderPortableText(blocks) {
+  if (!Array.isArray(blocks)) return "";
+
+  const escapeHtml = (str = "") =>
+    str
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+
+  const renderSpans = (block) => {
+    const defs = Object.fromEntries((block.markDefs || []).map((d) => [d._key, d]));
+    return (block.children || [])
+      .map((child) => {
+        let text = escapeHtml(child.text || "");
+        for (const mark of child.marks || []) {
+          if (mark === "strong") text = `<strong>${text}</strong>`;
+          else if (mark === "em") text = `<em>${text}</em>`;
+          else if (mark === "code") text = `<code>${text}</code>`;
+          else if (defs[mark]?.href) {
+            const href = escapeHtml(defs[mark].href);
+            text = `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+          }
+        }
+        return text;
+      })
+      .join("");
+  };
+
+  const out = [];
+  let listType = null;
+
+  const flushList = () => {
+    if (!listType) return;
+    const tag = listType === "number" ? "ol" : "ul";
+    out.push(`</${tag}>`);
+    listType = null;
+  };
+
+  for (const block of blocks) {
+    if (block._type !== "block") continue;
+
+    if (block.listItem) {
+      if (listType && listType !== block.listItem) flushList();
+      if (!listType) {
+        listType = block.listItem;
+        out.push(listType === "number" ? "<ol>" : "<ul>");
+      }
+      out.push(`<li>${renderSpans(block)}</li>`);
+      continue;
+    }
+
+    flushList();
+    const html = renderSpans(block);
+    if (block.style === "h2") out.push(`<h2>${html}</h2>`);
+    else if (block.style === "h3") out.push(`<h3>${html}</h3>`);
+    else if (block.style === "blockquote") out.push(`<blockquote>${html}</blockquote>`);
+    else out.push(`<p>${html}</p>`);
+  }
+
+  flushList();
+  return out.join("\n");
+}
+
+const bodyHtml = renderPortableText(review.body);
+
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{review.title} | Reviews</title>
+  </head>
+  <body>
+    <main class="container">
+      <a href="/reviews" class="back-link">&larr; Back to All Reviews</a>
+
+      <article class="review-page">
+        {review.imageUrl && (
+          <img src={review.imageUrl} alt={review.title} class="hero-img" />
+        )}
+
+        <div class="badges">
+          <span class="badge">{review.category}</span>
+          {review.category === "restaurant" && review.cuisine && (
+            <span class="badge cuisine-badge">{review.cuisine}</span>
+          )}
+        </div>
+
+        <h1>{review.title}</h1>
+
+        {review.rating && (
+          <p class="rating">Rating: <strong>{review.rating} / 5</strong></p>
+        )}
+
+        {review.summary && (
+          // <p class="summary">{review.summary}</p>
+          <div class="review-body">
+            // <PortableText value={review.body} />
+            {bodyHtml && (
+  <div class="review-body" set:html={bodyHtml} />
+)}
+</div>
+        )}
+
+        {/* Shows ONLY for Restaurants */}
+        {review.category === "restaurant" && review.location && (
+          <div class="meta-box">
+            <h2>Location &amp; Contact</h2>
+            {review.location.neighborhood && (
+              <p><strong>Neighborhood:</strong> {review.location.neighborhood}</p>
+            )}
+            {(review.location.street || review.location.city) && (
+              <p>
+                <strong>Address:</strong>{" "}
+                {[
+                  review.location.street,
+                  review.location.city,
+                  review.location.state,
+                  review.location.zip,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+            )}
+            {review.location.phone && (
+              <p><strong>Phone:</strong> {review.location.phone}</p>
+            )}
+          </div>
+        )}
+
+        {/* Shows ONLY for Movies, TV Shows, or Music */}
+        {review.category !== "restaurant" && review.releaseYear && (
+          <p><strong>Release Year:</strong> {review.releaseYear}</p>
+        )}
+
+        {safeLink && (
+          <a
+            href={safeLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="website-link"
+          >
+            Visit Website &rarr;
+          </a>
+        )}
+      </article>
+    </main>
+
+    <style>
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #f9fafb;
+        color: #1f2937;
+        margin: 0;
+        padding: 2rem 1rem;
+      }
+      .container {
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      .back-link {
+        display: inline-block;
+        margin-bottom: 1.5rem;
+        color: #374151;
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .back-link:hover {
+        text-decoration: underline;
+      }
+      .review-page {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 2rem;
+      }
+      .hero-img {
+        width: 100%;
+        max-height: 400px;
+        object-fit: cover;
+        border-radius: 8px;
+        margin-bottom: 1.25rem;
+      }
+      .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-bottom: 0.75rem;
+      }
+      .badge {
+        display: inline-block;
+        background: #111827;
+        color: #ffffff;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+      }
+      .cuisine-badge {
+        background: #e5e7eb;
+        color: #1f2937;
+      }
+      h1 {
+        margin: 0.25rem 0 0.5rem;
+        font-size: 2rem;
+      }
+      .summary {
+        font-size: 1.05rem;
+        line-height: 1.6;
+      }
+      .meta-box {
+        background: #f3f4f6;
+        padding: 1rem 1.25rem;
+        border-radius: 8px;
+        margin: 1.5rem 0;
+      }
+      .meta-box h2 {
+        margin: 0 0 0.5rem;
+        font-size: 1rem;
+      }
+      .meta-box p {
+        margin: 0.25rem 0;
+      }
+      .website-link {
+        display: inline-block;
+        margin-top: 1rem;
+        color: #2563eb;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .website-link:hover {
+        text-decoration: underline;
+      }
+
+      .review-body {
+  margin: 1.5rem 0;
+  line-height: 1.7;
+  font-size: 1.02rem;
+}
+.review-body :global(p) {
+  margin: 0 0 1rem;
+}
+.review-body :global(h2),
+.review-body :global(h3) {
+  margin: 1.5rem 0 0.5rem;
+}
+.review-body :global(ul),
+.review-body :global(ol) {
+  margin: 0 0 1rem 1.25rem;
+}
+.review-body :global(a) {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+    </style>
+  </body>
+</html>
